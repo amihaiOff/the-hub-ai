@@ -647,8 +647,7 @@ describe('forceResyncMoneytorTransactionsForHousehold', () => {
           id: 'bt-survivor',
           moneytorId: 'mt-pending',
           categoryId: null,
-          mergedFromId: 'bt-twin',
-          mergedFrom: { moneytorId: 'mt-settled' },
+          mergedFrom: { id: 'bt-twin', moneytorId: 'mt-settled', isDeleted: true },
           _count: { tags: 0 },
         },
       ])
@@ -670,6 +669,11 @@ describe('forceResyncMoneytorTransactionsForHousehold', () => {
       where: { id: 'bt-survivor' },
       data: { moneytorId: 'mt-settled' },
     });
+    // moneytor_id is UNIQUE: the twin must be cleared before the survivor claims it.
+    const calls = (mockPrisma.budgetTransaction.update as jest.Mock).mock.calls.map(
+      (c) => c[0].where.id
+    );
+    expect(calls.indexOf('bt-twin')).toBeLessThan(calls.indexOf('bt-survivor'));
     expect(mockImportTransactions).not.toHaveBeenCalled();
   });
 
@@ -709,8 +713,7 @@ describe('forceResyncMoneytorTransactionsForHousehold', () => {
         id: 'bt-survivor',
         moneytorId: 'mt-pending',
         categoryId: 'cat-car',
-        mergedFromId: 'bt-twin',
-        mergedFrom: { moneytorId: 'mt-settled' },
+        mergedFrom: { id: 'bt-twin', moneytorId: 'mt-settled', isDeleted: true },
         _count: { tags: 0 },
       },
     ]);
@@ -756,8 +759,7 @@ describe('forceResyncMoneytorTransactionsForHousehold', () => {
         id: 'bt-survivor',
         moneytorId: 'mt-pending',
         categoryId: null,
-        mergedFromId: 'bt-twin',
-        mergedFrom: { moneytorId: 'mt-settled-gone' },
+        mergedFrom: { id: 'bt-twin', moneytorId: 'mt-settled-gone', isDeleted: true },
         _count: { tags: 0 },
       },
     ]);

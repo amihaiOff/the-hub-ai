@@ -1081,8 +1081,7 @@ export async function forceResyncMoneytorTransactionsForHousehold(
         id: true,
         moneytorId: true,
         categoryId: true,
-        mergedFromId: true,
-        mergedFrom: { select: { moneytorId: true } },
+        mergedFrom: { select: { id: true, moneytorId: true, isDeleted: true } },
         _count: { select: { tags: true } },
       },
     });
@@ -1113,12 +1112,16 @@ export async function forceResyncMoneytorTransactionsForHousehold(
     // still holds a live id: that twin IS the settled successor. Take its id
     // over instead of deleting — otherwise the survivor is dropped and the
     // twin's id stays parked on a deleted row, so the charge never re-imports.
-    const twinLiveId = (b: (typeof vanished)[number]) => {
-      const id = b.mergedFrom?.moneytorId;
-      return b.mergedFromId && id && freshIds.has(id) ? id : null;
-    };
-    const toTakeTwinId = vanished.filter((b) => twinLiveId(b));
-    const noSuccessor = vanished.filter((b) => !twinLiveId(b));
+    const toTakeTwinId: { id: string; twinId: string; liveId: string }[] = [];
+    const noSuccessor: typeof vanished = [];
+    for (const b of vanished) {
+      const twin = b.mergedFrom;
+      if (twin?.isDeleted && twin.moneytorId && freshIds.has(twin.moneytorId)) {
+        toTakeTwinId.push({ id: b.id, twinId: twin.id, liveId: twin.moneytorId });
+      } else {
+        noSuccessor.push(b);
+      }
+    }
     const toUnlink = noSuccessor.filter(hasEdits);
     const toDelete = noSuccessor.filter((b) => !hasEdits(b));
 
@@ -1161,15 +1164,15 @@ export async function forceResyncMoneytorTransactionsForHousehold(
       );
     }
     // Clear the twin first: moneytor_id is UNIQUE.
-    for (const b of toTakeTwinId) {
+    for (const t of toTakeTwinId) {
       await prisma.$transaction([
         prisma.budgetTransaction.update({
-          where: { id: b.mergedFromId! },
+          where: { id: t.twinId },
           data: { moneytorId: null },
         }),
         prisma.budgetTransaction.update({
-          where: { id: b.id },
-          data: { moneytorId: twinLiveId(b) },
+          where: { id: t.id },
+          data: { moneytorId: t.liveId },
         }),
       ]);
     }
