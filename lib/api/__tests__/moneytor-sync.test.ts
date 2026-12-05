@@ -605,6 +605,180 @@ describe('forceResyncMoneytorTransactionsForHousehold', () => {
     });
   });
 
+  it("takes over a merged twin's live id instead of dropping an uncategorized survivor", async () => {
+    // Pending row (mt-pending) was merged with its settled copy (mt-settled,
+    // now on a soft-deleted twin). Moneytor then drops mt-pending. The survivor
+    // must switch to mt-settled, not be deleted — else the charge is lost.
+    const settled = {
+      id: 'mt-settled',
+      date: '2026-12-03',
+      amount: -324.16,
+      currency: 'ILS',
+      description: 'סונול',
+      category: 'CAR',
+      accountId: 'CARD-001',
+      type: 'CARD',
+    };
+    (mockPrisma.moneytorTransaction.findMany as jest.Mock)
+      .mockResolvedValueOnce([
+        {
+          id: 'mt-pending',
+          description: 'סונול',
+          transactionDate: new Date('2026-12-01T00:00:00Z'),
+          amount: -324.16,
+          accountId: 'CARD-001',
+        },
+        {
+          id: 'mt-settled',
+          description: 'סונול',
+          transactionDate: new Date('2026-12-03T00:00:00Z'),
+          amount: -324.16,
+          accountId: 'CARD-001',
+        },
+      ])
+      .mockResolvedValueOnce([
+        { ...settled, transactionDate: new Date('2026-12-03T00:00:00Z'), extraInfo: null },
+      ]);
+    mockFetchTransactions.mockResolvedValue([settled]);
+
+    (mockPrisma.budgetTransaction.findMany as jest.Mock)
+      .mockResolvedValueOnce([
+        {
+          id: 'bt-survivor',
+          moneytorId: 'mt-pending',
+          categoryId: null,
+          mergedFromId: 'bt-twin',
+          mergedFrom: { moneytorId: 'mt-settled' },
+          _count: { tags: 0 },
+        },
+      ])
+      // step 7 alreadyLinked: survivor now holds mt-settled
+      .mockResolvedValueOnce([{ moneytorId: 'mt-settled' }]);
+
+    const summary = await forceResyncMoneytorTransactionsForHousehold('household-1', {
+      from: '2026-11-25',
+      to: '2026-12-05',
+    });
+
+    expect(summary.deletedBudget).toBe(0);
+    expect(mockPrisma.budgetTransaction.deleteMany).not.toHaveBeenCalled();
+    expect(mockPrisma.budgetTransaction.update).toHaveBeenCalledWith({
+      where: { id: 'bt-twin' },
+      data: { moneytorId: null },
+    });
+    expect(mockPrisma.budgetTransaction.update).toHaveBeenCalledWith({
+      where: { id: 'bt-survivor' },
+      data: { moneytorId: 'mt-settled' },
+    });
+    expect(mockImportTransactions).not.toHaveBeenCalled();
+  });
+
+  it("takes over a merged twin's live id for a CATEGORIZED survivor instead of unlinking it", async () => {
+    (mockPrisma.moneytorTransaction.findMany as jest.Mock)
+      .mockResolvedValueOnce([
+        {
+          id: 'mt-pending',
+          description: 'SONOL',
+          transactionDate: new Date('2026-12-01T00:00:00Z'),
+          amount: -324.16,
+          accountId: 'CARD-001',
+        },
+        {
+          id: 'mt-settled',
+          description: 'SONOL',
+          transactionDate: new Date('2026-12-03T00:00:00Z'),
+          amount: -324.16,
+          accountId: 'CARD-001',
+        },
+      ])
+      .mockResolvedValueOnce([]);
+    mockFetchTransactions.mockResolvedValue([
+      {
+        id: 'mt-settled',
+        date: '2026-12-03',
+        amount: -324.16,
+        currency: 'ILS',
+        description: 'SONOL',
+        category: 'CAR',
+        accountId: 'CARD-001',
+        type: 'CARD',
+      },
+    ]);
+    (mockPrisma.budgetTransaction.findMany as jest.Mock).mockResolvedValueOnce([
+      {
+        id: 'bt-survivor',
+        moneytorId: 'mt-pending',
+        categoryId: 'cat-car',
+        mergedFromId: 'bt-twin',
+        mergedFrom: { moneytorId: 'mt-settled' },
+        _count: { tags: 0 },
+      },
+    ]);
+
+    const summary = await forceResyncMoneytorTransactionsForHousehold('household-1', {
+      from: '2026-11-25',
+      to: '2026-12-05',
+    });
+
+    expect(summary.deletedBudget).toBe(0);
+    expect(summary.editsPreserved).toBe(1);
+    expect(mockPrisma.budgetTransaction.deleteMany).not.toHaveBeenCalled();
+    // Survivor keeps a live link (not unlinked to a manual row).
+    expect(mockPrisma.budgetTransaction.update).not.toHaveBeenCalledWith({
+      where: { id: 'bt-survivor' },
+      data: { moneytorId: null },
+    });
+    expect(mockPrisma.budgetTransaction.update).toHaveBeenCalledWith({
+      where: { id: 'bt-survivor' },
+      data: { moneytorId: 'mt-settled' },
+    });
+    expect(mockPrisma.budgetTransaction.update).toHaveBeenCalledWith({
+      where: { id: 'bt-twin' },
+      data: { moneytorId: null },
+    });
+  });
+
+  it("still drops an uncategorized survivor when its merged twin's id is NOT live", async () => {
+    (mockPrisma.moneytorTransaction.findMany as jest.Mock)
+      .mockResolvedValueOnce([
+        {
+          id: 'mt-pending',
+          description: 'SONOL',
+          transactionDate: new Date('2026-12-01T00:00:00Z'),
+          amount: -324.16,
+          accountId: 'CARD-001',
+        },
+      ])
+      .mockResolvedValueOnce([]);
+    mockFetchTransactions.mockResolvedValue([]);
+    (mockPrisma.budgetTransaction.findMany as jest.Mock).mockResolvedValueOnce([
+      {
+        id: 'bt-survivor',
+        moneytorId: 'mt-pending',
+        categoryId: null,
+        mergedFromId: 'bt-twin',
+        mergedFrom: { moneytorId: 'mt-settled-gone' },
+        _count: { tags: 0 },
+      },
+    ]);
+    (mockPrisma.budgetTransaction.deleteMany as jest.Mock).mockResolvedValue({ count: 1 });
+
+    const summary = await forceResyncMoneytorTransactionsForHousehold('household-1', {
+      from: '2026-11-25',
+      to: '2026-12-05',
+    });
+
+    expect(summary.deletedBudget).toBe(1);
+    expect(mockPrisma.budgetTransaction.deleteMany).toHaveBeenCalledWith({
+      where: { id: { in: ['bt-survivor'] } },
+    });
+    // The twin's parked id is left alone.
+    expect(mockPrisma.budgetTransaction.update).not.toHaveBeenCalledWith({
+      where: { id: 'bt-twin' },
+      data: { moneytorId: null },
+    });
+  });
+
   it('adopts an edited unlinked row by content instead of creating a duplicate', async () => {
     // A previously-unlinked, categorized row is re-attached to a fresh Moneytor
     // row (new id) matched by account + amount + near date — no new row, no lost

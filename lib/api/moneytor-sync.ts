@@ -1077,7 +1077,14 @@ export async function forceResyncMoneytorTransactionsForHousehold(
     // resurrecting the exact duplicate the merge removed.
     const linkedBudget = await prisma.budgetTransaction.findMany({
       where: { householdId, moneytorId: { in: inRangeOldIds }, isDeleted: false },
-      select: { id: true, moneytorId: true, categoryId: true, _count: { select: { tags: true } } },
+      select: {
+        id: true,
+        moneytorId: true,
+        categoryId: true,
+        mergedFromId: true,
+        mergedFrom: { select: { moneytorId: true } },
+        _count: { select: { tags: true } },
+      },
     });
     // A row carries user intent worth preserving if it's categorized or tagged.
     const hasEdits = (b: { categoryId: string | null; _count: { tags: number } }) =>
@@ -1098,9 +1105,20 @@ export async function forceResyncMoneytorTransactionsForHousehold(
     // No successor: an EDITED row is never destroyed — unlink it (keep it as a
     // manual transaction, category intact) so a later promote can re-adopt it by
     // content. Only un-edited auto-imported rows are deleted.
-    const noSuccessor = linkedBudget.filter(
+    const vanished = linkedBudget.filter(
       (b) => b.moneytorId && !freshIds.has(b.moneytorId) && !oldToFresh.has(b.moneytorId)
     );
+    // A twin-merge survivor (dedupe rules 2/3 keep the EARLIER row's id) whose
+    // own pending id just vanished, while the soft-deleted twin it absorbed
+    // still holds a live id: that twin IS the settled successor. Take its id
+    // over instead of deleting — otherwise the survivor is dropped and the
+    // twin's id stays parked on a deleted row, so the charge never re-imports.
+    const twinLiveId = (b: (typeof vanished)[number]) => {
+      const id = b.mergedFrom?.moneytorId;
+      return b.mergedFromId && id && freshIds.has(id) ? id : null;
+    };
+    const toTakeTwinId = vanished.filter((b) => twinLiveId(b));
+    const noSuccessor = vanished.filter((b) => !twinLiveId(b));
     const toUnlink = noSuccessor.filter(hasEdits);
     const toDelete = noSuccessor.filter((b) => !hasEdits(b));
 
@@ -1142,7 +1160,20 @@ export async function forceResyncMoneytorTransactionsForHousehold(
         )
       );
     }
-    relinked = toRelink.length;
+    // Clear the twin first: moneytor_id is UNIQUE.
+    for (const b of toTakeTwinId) {
+      await prisma.$transaction([
+        prisma.budgetTransaction.update({
+          where: { id: b.mergedFromId! },
+          data: { moneytorId: null },
+        }),
+        prisma.budgetTransaction.update({
+          where: { id: b.id },
+          data: { moneytorId: twinLiveId(b) },
+        }),
+      ]);
+    }
+    relinked = toRelink.length + toTakeTwinId.length;
 
     // Unlink edited rows whose Moneytor source vanished — they live on as manual
     // transactions (category preserved) and become adoption candidates below.
