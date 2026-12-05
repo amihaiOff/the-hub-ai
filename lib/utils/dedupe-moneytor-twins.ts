@@ -81,10 +81,11 @@ import { formatCurrencyForTransaction } from '@/lib/utils/budget';
  * itself a merge survivor, and — when it's still linked to Moneytor — the
  * current Moneytor row still carries the note. Budget notes are seeded once
  * at import and never refreshed, so a charge that settled under the same id
- * would otherwise keep looking pending forever. The signal also widens rule 2
- * from WIDENED_TWIN_WINDOW_DAYS to TWIN_WINDOW_DAYS, since it's exactly the
- * "this is a pending copy" evidence rule 2 otherwise lacks. Every merge
- * strips the note line from the survivor, since the charge has settled.
+ * would otherwise keep looking pending forever. The note does NOT widen rule
+ * 2: three months of real pairs all settled within 4 days, while a 7-day
+ * window merged genuine week-apart repeat visits (same parking, same cafe).
+ * Every merge strips the note line from the survivor, since the charge has
+ * settled.
  */
 export const TWIN_WINDOW_DAYS = 7;
 const TWIN_WINDOW_MS = TWIN_WINDOW_DAYS * 24 * 60 * 60 * 1000;
@@ -295,7 +296,7 @@ export async function dedupeMoneytorTwinsForHousehold(householdId: string): Prom
           (r) =>
             !consumed.has(r.id) &&
             r.transactionDate.getTime() - earlier.transactionDate.getTime() <=
-              (isPending(earlier) ? TWIN_WINDOW_MS : WIDENED_TWIN_WINDOW_MS)
+              WIDENED_TWIN_WINDOW_MS
         );
       if (!later) continue;
 

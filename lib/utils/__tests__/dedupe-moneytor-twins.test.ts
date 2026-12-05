@@ -1319,7 +1319,30 @@ describe('dedupeMoneytorTwinsForHousehold', () => {
       expect((await dedupeMoneytorTwinsForHousehold(HH)).merged).toBe(0);
     });
 
-    it('widens the same-payee window to 7 days when the earlier row has the note', async () => {
+    it('does not merge a noted pending row with a same-payee charge 6 days later', async () => {
+      // A week-apart repeat visit (same parking, same amount) is a separate
+      // charge even while the earlier one is still pending.
+      const rows: Row[] = [
+        row({
+          id: 'earlier',
+          payeeId: 'p1',
+          transactionDate: new Date('2026-08-01'),
+          moneytorId: 'MT_A',
+          notes: 'רגילה',
+        }),
+        row({
+          id: 'later',
+          payeeId: 'p1',
+          transactionDate: new Date('2026-08-07'),
+          moneytorId: 'MT_B',
+        }),
+      ];
+      wire(rows);
+
+      expect((await dedupeMoneytorTwinsForHousehold(HH)).merged).toBe(0);
+    });
+
+    it('still merges a noted pending row with its settled copy 3 days later', async () => {
       const rows: Row[] = [
         row({
           id: 'earlier',
@@ -1331,7 +1354,7 @@ describe('dedupeMoneytorTwinsForHousehold', () => {
         row({
           id: 'later',
           payeeId: 'p1',
-          transactionDate: new Date('2026-08-07'),
+          transactionDate: new Date('2026-08-04'),
           moneytorId: 'MT_B',
         }),
       ];
@@ -1345,7 +1368,49 @@ describe('dedupeMoneytorTwinsForHousehold', () => {
       });
     });
 
-    it('keeps the 4-day same-payee window when there is no note', async () => {
+    it('merges a noted pair exactly 4 days apart (inclusive boundary)', async () => {
+      const rows: Row[] = [
+        row({
+          id: 'earlier',
+          payeeId: 'p1',
+          transactionDate: new Date('2026-08-01'),
+          moneytorId: 'MT_A',
+          notes: 'רגילה',
+        }),
+        row({
+          id: 'later',
+          payeeId: 'p1',
+          transactionDate: new Date('2026-08-05'),
+          moneytorId: 'MT_B',
+        }),
+      ];
+      wire(rows);
+
+      expect((await dedupeMoneytorTwinsForHousehold(HH)).merged).toBe(1);
+    });
+
+    it('does not merge a noted pair 5 days apart', async () => {
+      const rows: Row[] = [
+        row({
+          id: 'earlier',
+          payeeId: 'p1',
+          transactionDate: new Date('2026-08-01'),
+          moneytorId: 'MT_A',
+          notes: 'רגילה',
+        }),
+        row({
+          id: 'later',
+          payeeId: 'p1',
+          transactionDate: new Date('2026-08-06'),
+          moneytorId: 'MT_B',
+        }),
+      ];
+      wire(rows);
+
+      expect((await dedupeMoneytorTwinsForHousehold(HH)).merged).toBe(0);
+    });
+
+    it('uses a 4-day same-payee window', async () => {
       const rows: Row[] = [
         row({
           id: 'earlier',
@@ -1604,8 +1669,7 @@ describe('dedupeMoneytorTwinsForHousehold', () => {
 
     it('lets rule 4 pick up a rule-2 leftover without double-counting candidates', async () => {
       const rows: Row[] = [
-        // Same payee + amount, but 10 days apart: rule 2 leaves both alone
-        // even with the widened (noted) 7-day window.
+        // Same payee + amount, but 10 days apart: rule 2 leaves both alone.
         row({
           id: 'noted',
           payeeId: 'p_short',
@@ -1744,35 +1808,6 @@ describe('dedupeMoneytorTwinsForHousehold', () => {
       // Settled under the same id: the budget note was seeded at import and
       // never refreshed, but Moneytor's current copy has dropped the marker.
       wire(renamedPair({ moneytorId: 'MT_P', extraInfo: null }));
-      expect((await dedupeMoneytorTwinsForHousehold(HH)).merged).toBe(0);
-    });
-
-    it('does not widen rule 2 on a stale note', async () => {
-      const rows: Row[] = [
-        {
-          id: 'earlier',
-          payeeId: 'p1',
-          amountIls: 12,
-          transactionDate: new Date('2026-08-01'),
-          moneytorId: 'MT_A',
-          categoryId: null,
-          mergedFromId: null,
-          isDeleted: false,
-          notes: 'רגילה',
-          extraInfo: null,
-        },
-        {
-          id: 'later',
-          payeeId: 'p1',
-          amountIls: 12,
-          transactionDate: new Date('2026-08-07'),
-          moneytorId: 'MT_B',
-          categoryId: null,
-          mergedFromId: null,
-          isDeleted: false,
-        },
-      ];
-      wire(rows);
       expect((await dedupeMoneytorTwinsForHousehold(HH)).merged).toBe(0);
     });
 
