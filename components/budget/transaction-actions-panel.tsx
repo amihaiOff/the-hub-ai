@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import {
   ChevronRight,
   Landmark,
@@ -13,7 +12,7 @@ import {
   Tag as TagIcon,
   Trash2,
 } from 'lucide-react';
-import { buildAskPartnerWaLink } from '@/lib/utils/whatsapp';
+import { useTransactionOutreach } from '@/lib/hooks/use-transaction-outreach';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import {
@@ -56,17 +55,10 @@ export function TransactionActionsPanel({
   const [askPickerOpen, setAskPickerOpen] = useState(false);
   const updateTransaction = useUpdateTransaction();
 
-  const partnerContactsQuery = useQuery({
-    queryKey: ['settings', 'partner-contacts'],
-    queryFn: async () => {
-      const res = await fetch('/api/settings/partner-contacts');
-      const data = await res.json();
-      if (!data.success) throw new Error(data.error);
-      return data.data as { id: string; name: string; phone: string }[];
-    },
-    staleTime: 5 * 60 * 1000,
-  });
-  const partnerContacts = partnerContactsQuery.data ?? [];
+  const { partnerContacts, payeeForSearch, askContact, searchPayee } = useTransactionOutreach(
+    transaction,
+    payees
+  );
 
   const isIncome = transaction.type === 'income';
   const groupInfo = getCategoryWithGroup(transaction.categoryId, categoryGroups);
@@ -109,30 +101,10 @@ export function TransactionActionsPanel({
     );
   };
 
-  const openWaForContact = (phone: string) => {
-    const payee = payees.find((p) => p.id === transaction.payeeId);
-    const url = buildAskPartnerWaLink({
-      partnerPhone: phone,
-      payee: payee?.name ?? transaction.notes ?? '(no payee)',
-      amountIls: Number(transaction.amountIls),
-      date: transaction.transactionDate,
-    });
-    window.open(url, '_blank', 'noopener,noreferrer');
-  };
-
-  const payeeForSearch =
-    payees.find((p) => p.id === transaction.payeeId)?.name ?? transaction.notes ?? null;
-
-  const handleSearchPayee = () => {
-    if (!payeeForSearch) return;
-    const url = `https://www.google.com/search?q=${encodeURIComponent(payeeForSearch)}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
-  };
-
   const handleAskPartner = () => {
     if (partnerContacts.length === 0) return;
     if (partnerContacts.length === 1) {
-      openWaForContact(partnerContacts[0].phone);
+      askContact(partnerContacts[0].phone);
       return;
     }
     setAskPickerOpen(true);
@@ -253,7 +225,7 @@ export function TransactionActionsPanel({
           </button>
           <button
             type="button"
-            onClick={handleSearchPayee}
+            onClick={searchPayee}
             disabled={!payeeForSearch}
             title={payeeForSearch ? `Search the web for "${payeeForSearch}"` : 'No payee to search'}
             className="hover:bg-muted/60 active:bg-muted flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg py-2 transition-colors disabled:opacity-40"
@@ -302,7 +274,7 @@ export function TransactionActionsPanel({
                 key={c.id}
                 type="button"
                 onClick={() => {
-                  openWaForContact(c.phone);
+                  askContact(c.phone);
                   setAskPickerOpen(false);
                 }}
                 className="hover:bg-muted/60 active:bg-muted flex w-full flex-col rounded-lg px-3 py-2 text-left transition-colors"

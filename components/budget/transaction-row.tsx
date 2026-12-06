@@ -20,6 +20,8 @@ import {
   Check,
   X,
   Tag as TagIcon,
+  MessageCircle,
+  Search,
 } from 'lucide-react';
 import { CategoryPickerSheet } from './category-picker-sheet';
 import { CategorySelect } from './category-select';
@@ -35,6 +37,7 @@ import {
   getPayeeName,
 } from '@/lib/utils/budget';
 import { useUpdateTransaction, useSuggestionAction } from '@/lib/hooks/use-budget';
+import { useTransactionOutreach } from '@/lib/hooks/use-transaction-outreach';
 import { CategoryGroupIcon, getGroupIconColor } from '@/lib/utils/category-group-icons';
 export interface PayeeCategoryPromptData {
   categoryId: string;
@@ -113,20 +116,26 @@ function useCategoryChange(
 }
 
 function TransactionActions({
+  transaction,
+  payees,
   onEdit,
   onDelete,
   onSplit,
-  isSplit,
   buttonClassName,
   iconClassName,
 }: {
+  transaction: BudgetTransaction;
+  payees: BudgetPayee[];
   onEdit: () => void;
   onDelete: () => void;
   onSplit: () => void;
-  isSplit: boolean;
   buttonClassName: string;
   iconClassName: string;
 }) {
+  const { partnerContacts, payeeForSearch, askContact, searchPayee } = useTransactionOutreach(
+    transaction,
+    payees
+  );
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -140,12 +149,29 @@ function TransactionActions({
           <Pencil className="mr-2 h-4 w-4" />
           Edit
         </DropdownMenuItem>
-        {!isSplit && (
+        {!transaction.isSplit && (
           <DropdownMenuItem onClick={onSplit}>
             <Split className="mr-2 h-4 w-4" />
             Split
           </DropdownMenuItem>
         )}
+        {partnerContacts.length === 0 ? (
+          <DropdownMenuItem disabled>
+            <MessageCircle className="mr-2 h-4 w-4" />
+            Ask on WhatsApp (add a contact in Settings)
+          </DropdownMenuItem>
+        ) : (
+          partnerContacts.map((c) => (
+            <DropdownMenuItem key={c.id} onClick={() => askContact(c.phone)}>
+              <MessageCircle className="mr-2 h-4 w-4" />
+              {partnerContacts.length === 1 ? 'Ask on WhatsApp' : `Ask ${c.name} on WhatsApp`}
+            </DropdownMenuItem>
+          ))
+        )}
+        <DropdownMenuItem onClick={searchPayee} disabled={!payeeForSearch}>
+          <Search className="mr-2 h-4 w-4" />
+          Search payee
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           // Defer past the menu-close: Radix restores focus to the trigger as
@@ -391,10 +417,11 @@ export function TransactionRow({
       {/* Actions */}
       <td className="w-10 px-4 py-2">
         <TransactionActions
+          transaction={transaction}
+          payees={payees}
           onEdit={onEdit}
           onDelete={onDelete}
           onSplit={onSplit}
-          isSplit={transaction.isSplit}
           buttonClassName="h-8 w-8"
           iconClassName="h-4 w-4"
         />

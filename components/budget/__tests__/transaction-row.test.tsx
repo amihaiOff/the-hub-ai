@@ -3,7 +3,9 @@
  * Tests rendering, inline category dropdown, and mutation handling
  */
 
-import { render, screen, fireEvent } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type {
   BudgetTransaction,
   BudgetCategoryGroup,
@@ -69,6 +71,16 @@ jest.mock('@/lib/utils/budget', () => ({
 jest.mock('@/lib/utils', () => ({
   cn: (...args: unknown[]) => args.filter(Boolean).join(' '),
 }));
+
+// TransactionRow's actions menu fetches partner contacts via useQuery
+// (useTransactionOutreach), so every render needs a QueryClient. A fresh client
+// per render keeps the contacts cache from leaking between tests.
+type PartnerContact = { id: string; name: string; phone: string };
+let mockPartnerContacts: PartnerContact[] = [];
+const render = (ui: ReactElement) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return rtlRender(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+};
 
 // Import after mocks
 import { TransactionRow } from '../transaction-row';
@@ -220,6 +232,13 @@ const defaultProps = {
 describe('TransactionRow', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockPartnerContacts = [];
+    global.fetch = jest.fn(async (url: RequestInfo | URL) => {
+      if (String(url) === '/api/settings/partner-contacts') {
+        return { json: async () => ({ success: true, data: mockPartnerContacts }) } as Response;
+      }
+      throw new Error(`Unexpected fetch: ${String(url)}`);
+    }) as jest.Mock;
     mockUseUpdateTransaction.mockReturnValue({
       mutate: mockMutate,
       isPending: false,
@@ -623,6 +642,91 @@ describe('TransactionRow', () => {
       );
       const actionsButton = screen.getByRole('button', { name: /open menu/i });
       expect(actionsButton).toBeInTheDocument();
+    });
+
+    describe('outreach items', () => {
+      const openMenu = () =>
+        fireEvent.keyDown(screen.getByRole('button', { name: /open menu/i }), { key: 'Enter' });
+
+      const renderRow = (overrides: Partial<BudgetTransaction> = {}) =>
+        render(
+          <table>
+            <tbody>
+              <TransactionRow transaction={createMockTransaction(overrides)} {...defaultProps} />
+            </tbody>
+          </table>
+        );
+
+      let openSpy: jest.SpyInstance;
+      beforeEach(() => {
+        openSpy = jest.spyOn(window, 'open').mockImplementation(() => null);
+      });
+      afterEach(() => openSpy.mockRestore());
+
+      it('shows a disabled Ask item when there are no partner contacts', async () => {
+        renderRow();
+        await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+        openMenu();
+        const ask = await screen.findByRole('menuitem', { name: /ask on whatsapp/i });
+        expect(ask).toHaveAttribute('data-disabled');
+        fireEvent.click(ask);
+        expect(openSpy).not.toHaveBeenCalled();
+      });
+
+      it('opens a wa.me link for the single contact', async () => {
+        mockPartnerContacts = [{ id: 'c1', name: 'Dana', phone: '050-1234567' }];
+        renderRow();
+        openMenu();
+        // Wait for the contacts query to resolve (the disabled placeholder shares the label).
+        await waitFor(() =>
+          expect(screen.getByRole('menuitem', { name: /^ask on whatsapp$/i })).not.toHaveAttribute(
+            'data-disabled'
+          )
+        );
+        fireEvent.click(screen.getByRole('menuitem', { name: /^ask on whatsapp$/i }));
+        expect(openSpy).toHaveBeenCalledWith(
+          expect.stringMatching(/^https:\/\/wa\.me\/972501234567/),
+          '_blank',
+          'noopener,noreferrer'
+        );
+      });
+
+      it('shows one named Ask item per contact when there are several', async () => {
+        mockPartnerContacts = [
+          { id: 'c1', name: 'Dana', phone: '0501234567' },
+          { id: 'c2', name: 'Avi', phone: '0527654321' },
+        ];
+        renderRow();
+        openMenu();
+        expect(
+          await screen.findByRole('menuitem', { name: /ask dana on whatsapp/i })
+        ).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('menuitem', { name: /ask avi on whatsapp/i }));
+        expect(openSpy).toHaveBeenCalledWith(
+          expect.stringMatching(/^https:\/\/wa\.me\/972527654321/),
+          '_blank',
+          'noopener,noreferrer'
+        );
+      });
+
+      it('Search payee opens a Google search for the payee name', async () => {
+        renderRow();
+        openMenu();
+        fireEvent.click(await screen.findByRole('menuitem', { name: /search payee/i }));
+        expect(openSpy).toHaveBeenCalledWith(
+          'https://www.google.com/search?q=Test%20Payee',
+          '_blank',
+          'noopener,noreferrer'
+        );
+      });
+
+      it('disables Search payee when there is no payee or notes', async () => {
+        renderRow({ payeeId: null, notes: null });
+        openMenu();
+        expect(await screen.findByRole('menuitem', { name: /search payee/i })).toHaveAttribute(
+          'data-disabled'
+        );
+      });
     });
   });
 
