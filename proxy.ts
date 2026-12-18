@@ -17,7 +17,7 @@ export function proxy(request: NextRequest) {
     const reason = mcpBlockReason(request.method, request.nextUrl.pathname);
     if (reason) {
       return NextResponse.json(
-        { success: false, error: `Claude is not allowed to do this (${reason}).` },
+        { success: false, error: `This connector is not allowed to do this (${reason}).` },
         { status: 403 }
       );
     }

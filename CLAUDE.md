@@ -584,8 +584,9 @@ http hub <url>` then `/mcp` to sign in.
 - **Never allowed** (enforced in `proxy.ts` for any MCP token, list in
   `lib/mcp/blocked.ts`): deleting Areas pages/sections, backup/restore, deleting the
   household, changing members or creating invites, public page shares, the stored
-  Anthropic key, and internal areas (cron, agent, debug, widget). Only Claude's own
-  callbacks (claude.ai/claude.com + localhost) can register as clients.
+  Anthropic key, and internal areas (cron, agent, debug, widget). Only exact allowlisted
+  callbacks (Claude: claude.ai/claude.com; Muse: `https://agent.meta.ai/api/hatch/oauth/callback`;
+  plus localhost) can register as clients — list in `app/oauth/register/route.ts`.
 
 ## Agent Task Backlog ("for Claude")
 

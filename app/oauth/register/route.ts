@@ -2,18 +2,20 @@ import { NextResponse } from 'next/server';
 import { signMcpToken } from '@/lib/mcp/tokens';
 
 /**
- * Only Claude may connect: claude.ai / claude.com's connector callback, or a
- * loopback callback (Claude Code on the user's machine). Anything else could
- * be an attacker's page phishing a one-click "Allow".
+ * Only known agents may connect: Claude (claude.ai / claude.com's connector
+ * callback), Muse (Meta AI's callback), or a loopback callback (Claude Code on
+ * the user's machine). Exact matches only — anything else could be an
+ * attacker's page phishing a one-click "Allow".
  */
-const CLAUDE_CALLBACKS = [
+const ALLOWED_CALLBACKS = [
   'https://claude.ai/api/mcp/auth_callback',
   'https://claude.com/api/mcp/auth_callback',
+  'https://agent.meta.ai/api/hatch/oauth/callback',
 ];
 
 function isAllowedRedirect(uri: unknown): uri is string {
   if (typeof uri !== 'string') return false;
-  if (CLAUDE_CALLBACKS.includes(uri)) return true;
+  if (ALLOWED_CALLBACKS.includes(uri)) return true;
   try {
     const u = new URL(uri);
     return (
@@ -41,7 +43,7 @@ export async function POST(request: Request) {
       {
         error: 'invalid_redirect_uri',
         error_description:
-          "redirect_uris must be Claude's connector callback or a localhost callback",
+          "redirect_uris must be Claude's or Muse's connector callback, or a localhost callback",
       },
       { status: 400 }
     );

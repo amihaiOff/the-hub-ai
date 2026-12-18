@@ -58,12 +58,14 @@ describe('POST /oauth/register', () => {
 
   it.each([
     'https://claude.com/api/mcp/auth_callback',
+    'https://agent.meta.ai/api/hatch/oauth/callback',
     'http://localhost:33418/callback',
     'http://127.0.0.1:5000/cb',
     'http://[::1]:5000/cb',
-  ])('accepts Claude / loopback redirect %s', async (uri) => {
+  ])('accepts Claude / Muse / loopback redirect %s', async (uri) => {
     const res = await register(registerReq({ redirect_uris: [uri] }));
     expect(res.status).toBe(201);
+    expect(typeof (await res.json()).client_id).toBe('string');
   });
 
   it.each([
@@ -74,6 +76,13 @@ describe('POST /oauth/register', () => {
     [['https://claude.ai/other']],
     [['https://attacker.example/api/mcp/auth_callback']],
     [['https://claude.ai.evil.com/api/mcp/auth_callback']],
+    [['https://agent.meta.ai/other/callback']],
+    [['https://agent.meta.ai/api/hatch/oauth/callback/']],
+    [['https://agent.meta.ai/api/hatch/oauth/callback?x=1']],
+    [['https://evil.meta.ai/api/hatch/oauth/callback']],
+    [['http://agent.meta.ai/api/hatch/oauth/callback']],
+    [['https://AGENT.meta.ai/api/hatch/oauth/callback']],
+    [['https://agent.meta.ai:443/api/hatch/oauth/callback']],
     [['http://localhost:5000/cb#frag']],
     [['http://localhost.evil.com/cb']],
     [['javascript:alert(1)']],
@@ -115,6 +124,30 @@ describe('POST /oauth/token', () => {
         uid: 'user-1',
         cid: clientFingerprint(cid),
       });
+    });
+
+    it("issues tokens to a client registered with Muse's callback", async () => {
+      const muse = 'https://agent.meta.ai/api/hatch/oauth/callback';
+      const reg = await (await register(registerReq({ redirect_uris: [muse] }))).json();
+      const res = await token(
+        tokenReq({
+          grant_type: 'authorization_code',
+          client_id: reg.client_id,
+          code: code(reg.client_id, { ru: muse }),
+          redirect_uri: muse,
+          code_verifier: VERIFIER,
+        })
+      );
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      const refreshed = await token(
+        tokenReq({
+          grant_type: 'refresh_token',
+          client_id: reg.client_id,
+          refresh_token: body.refresh_token,
+        })
+      );
+      expect(refreshed.status).toBe(200);
     });
 
     it('also accepts a JSON body', async () => {
