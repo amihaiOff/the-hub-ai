@@ -64,6 +64,7 @@ export function TaskTableView({ tasks, categories, onOpenTask }: TaskTableViewPr
             <Th className="w-[140px]">Status</Th>
             <Th className="w-[120px]">Priority</Th>
             <Th className="w-[140px]">Due</Th>
+            <Th className="w-[100px] whitespace-nowrap">This week</Th>
             <Th className="w-8" />
           </tr>
         </thead>
@@ -209,6 +210,15 @@ function TaskRowEls(props: RowProps) {
           <DueDateCell
             value={task.dueDate}
             onChange={(iso) => update.mutate({ id: task.id, patch: { dueDate: iso } })}
+          />
+        </td>
+
+        <td className="px-4 py-3 align-middle">
+          <Checkbox
+            checked={task.thisWeek}
+            onCheckedChange={(v) => update.mutate({ id: task.id, patch: { thisWeek: v === true } })}
+            className="h-4 w-4 rounded-md"
+            aria-label={`This week: ${task.title}`}
           />
         </td>
 

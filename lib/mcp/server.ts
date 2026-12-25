@@ -109,6 +109,7 @@ interface RawTask {
   title: string;
   notes?: string | null;
   done: boolean;
+  thisWeek?: boolean;
   status?: string;
   priority?: string;
   type?: string | null;
@@ -135,6 +136,7 @@ export function slimTask(t: RawTask): Record<string, unknown> {
     id: t.id,
     title: t.title,
     done: t.done,
+    ...(t.thisWeek && { thisWeek: true }),
     ...(t.status && { status: t.status }),
     ...(t.priority && { priority: t.priority }),
     ...(t.type && { type: t.type }),

@@ -4,6 +4,7 @@ import {
   AlertCircle,
   Ban,
   Brain,
+  CalendarCheck,
   Check,
   ChevronDown,
   Footprints,
@@ -251,6 +252,7 @@ function TaskCard({
         >
           {task.title}
         </button>
+        {task.thisWeek && <ThisWeekBadge />}
         {hasChildren && <SubtaskBadge count={openChildren.length} />}
       </div>
 
@@ -340,6 +342,15 @@ export function PriorityBadge({ priority }: { priority: TaskRow['priority'] }) {
     <span className={cn('inline-flex items-center gap-1 text-xs font-medium', meta.cls)}>
       <Icon className="h-3.5 w-3.5" />
       {prettyPriority(priority).toUpperCase()}
+    </span>
+  );
+}
+
+/** Marker shown on a task that's ticked "This week". */
+export function ThisWeekBadge() {
+  return (
+    <span role="img" aria-label="This week" title="This week" className="text-primary shrink-0">
+      <CalendarCheck className="h-4 w-4" aria-hidden />
     </span>
   );
 }

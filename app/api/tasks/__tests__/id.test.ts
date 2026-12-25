@@ -357,6 +357,29 @@ describe('PATCH /api/tasks/[id]', () => {
     );
     expect(res.status).toBe(200);
   });
+
+  it.each([
+    ['ticks thisWeek', { thisWeek: true }, { thisWeek: true }],
+    ['unticks thisWeek', { thisWeek: false }, { thisWeek: false }],
+    ['leaves thisWeek alone when the task is completed', { done: true }, { done: true }],
+  ])('%s', async (_name, body, expectedData) => {
+    mockGetCurrentContext.mockResolvedValueOnce(ctx('owner'));
+    (mockPrisma.task.findFirst as jest.Mock).mockResolvedValueOnce({
+      id: 't1',
+      ownerId: 'owner',
+      shares: [],
+    });
+    (mockPrisma.task.update as jest.Mock).mockResolvedValueOnce({ id: 't1' });
+    const res = await PATCH(
+      new NextRequest('http://localhost/api/tasks/t1', {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+      params('t1')
+    );
+    expect(res.status).toBe(200);
+    expect((mockPrisma.task.update as jest.Mock).mock.calls[0][0].data).toEqual(expectedData);
+  });
 });
 
 describe('DELETE /api/tasks/[id]', () => {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Calendar as CalendarIcon,
+  CalendarCheck,
   Check,
   CircleDot,
   Flag,
@@ -26,6 +27,7 @@ import {
 } from '@/components/ui/dialog';
 import { useBackToClose } from '@/lib/hooks/use-back-to-close';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NotesEditor } from './notes-editor';
 import {
@@ -47,7 +49,7 @@ import {
 } from '@/lib/hooks/use-tasks';
 import { TASK_PRIORITIES, TASK_TYPES } from '@/lib/validations/tasks';
 import { prettyPriority } from './task-filters-bar';
-import { TYPE_META, TypeOption } from './task-list-view';
+import { ThisWeekBadge, TYPE_META, TypeOption } from './task-list-view';
 import { useToggleTaskDone } from './task-undo';
 
 interface TaskDetailSheetProps {
@@ -404,6 +406,18 @@ function TaskDetailBody({
             className="hover:bg-muted/40 h-8 w-fit rounded-full border-none bg-transparent px-2 text-sm shadow-none focus-visible:ring-0"
           />
         </MetaRow>
+
+        <MetaRow icon={CalendarCheck} label="This week" iconClass="text-primary/70">
+          {/* Padded label = 44px tap target; negative margin keeps the row height. */}
+          <label className="-my-3 -ml-1 inline-flex cursor-pointer p-3">
+            <Checkbox
+              checked={task.thisWeek}
+              onCheckedChange={(v) => patch('thisWeek', v === true)}
+              className="h-5 w-5 rounded-md"
+              aria-label="This week"
+            />
+          </label>
+        </MetaRow>
       </div>
 
       {/* Sub-tasks — chips that wrap; tap a chip to drill into that task.
@@ -431,6 +445,7 @@ function TaskDetailBody({
                   >
                     {sub.title || 'Untitled'}
                   </button>
+                  {sub.thisWeek && <ThisWeekBadge />}
                   {/* Right: done toggle. */}
                   <button
                     type="button"

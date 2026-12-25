@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CalendarCheck,
   CalendarDays,
   GalleryHorizontalEnd,
   KanbanSquare,
@@ -12,6 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { useIsMobileViewport } from '@/lib/hooks/use-is-mobile-viewport';
 import {
@@ -79,6 +81,7 @@ const PRIORITY_ORDER: Record<TaskRow['priority'], number> = {
 export function TasksClient() {
   const [view, setView] = useState<ViewMode>('carousel');
   const [search, setSearch] = useState('');
+  const [thisWeekOnly, setThisWeekOnly] = useState(false);
   const [groupBy, setGroupBy] = useState<GroupBy>('category');
   // The carousel groups along its own axis (category or work type) — kept
   // separate from the kanban's, whose Status/Priority options it can't render.
@@ -116,7 +119,14 @@ export function TasksClient() {
   const createTask = useCreateTask();
   const deleteTask = useDeleteTask();
 
-  const tasks = useMemo(() => sortTasks(rawTasks as TaskRow[], DEFAULT_SORT), [rawTasks]);
+  const tasks = useMemo(() => {
+    const sorted = sortTasks(rawTasks as TaskRow[], DEFAULT_SORT);
+    // Filtered here, not by the API, so un-ticking a task drops it instantly.
+    // A parent also stays when one of its open sub-tasks is ticked.
+    return thisWeekOnly
+      ? sorted.filter((t) => t.thisWeek || t.children?.some((c) => c.thisWeek && !c.done))
+      : sorted;
+  }, [rawTasks, thisWeekOnly]);
   // Done tasks are pulled out of the active views into the Archive section at
   // the bottom; marking a card done moves it there (and back when un-done).
   const activeTasks = useMemo(() => tasks.filter((t) => !t.done), [tasks]);
@@ -151,18 +161,21 @@ export function TasksClient() {
   );
 
   const handleQuickAdd = () => {
-    createTask.mutate({ title: 'New task' }, { onSuccess: (task) => setDetailId(task.id) });
+    createTask.mutate(
+      { title: 'New task', thisWeek: thisWeekOnly || undefined },
+      { onSuccess: (task) => setDetailId(task.id) }
+    );
   };
 
   // Calendar view: create a task already due on the tapped day, then open it.
   const handleAddTaskOnDate = useCallback(
     (dueDate: string) => {
       createTask.mutate(
-        { title: 'New task', dueDate },
+        { title: 'New task', dueDate, thisWeek: thisWeekOnly || undefined },
         { onSuccess: (task) => setDetailId(task.id) }
       );
     },
-    [createTask]
+    [createTask, thisWeekOnly]
   );
 
   // Quick-add popover state. Short-press on the FAB opens it; long-press
@@ -199,6 +212,7 @@ export function TasksClient() {
         priority: opts.priority,
         type: opts.type ?? undefined,
         dueDate: opts.dueDate ?? undefined,
+        thisWeek: thisWeekOnly || undefined,
       },
       { onSuccess: () => setQuickAddOpen(false) }
     );
@@ -270,7 +284,26 @@ export function TasksClient() {
     // approximation of the shell chrome (mobile header / desktop top padding).
     <div className="flex min-h-[calc(100dvh-6rem)] flex-col">
       <div className="flex-1 space-y-5">
-        <h1 className="page-title text-4xl font-bold tracking-tight">Tasks</h1>
+        <div className="mb-10 flex items-center justify-between gap-3">
+          <h1 className="page-title text-4xl font-bold tracking-tight">Tasks</h1>
+          <button
+            type="button"
+            aria-pressed={thisWeekOnly}
+            // Locked while selecting: hiding a selected task would let bulk
+            // delete remove something that's no longer on screen.
+            disabled={selectionMode}
+            onClick={() => setThisWeekOnly((v) => !v)}
+            className={cn(
+              'inline-flex h-11 items-center gap-2 rounded-2xl border px-4 text-sm font-medium transition-colors disabled:opacity-50',
+              thisWeekOnly
+                ? 'border-primary/40 bg-primary/10 text-primary'
+                : 'border-border/60 bg-background text-muted-foreground hover:text-foreground'
+            )}
+          >
+            <CalendarCheck className="h-4 w-4" />
+            This week
+          </button>
+        </div>
         {/* Selection bar replaces the toolbar while picking multiple tasks. */}
         {selectionMode ? (
           <div className="space-y-2">
@@ -331,6 +364,17 @@ export function TasksClient() {
         )}
 
         {!isLoading &&
+          !error &&
+          thisWeekOnly &&
+          activeTasks.length === 0 &&
+          view !== 'calendar' && (
+            <p className="text-muted-foreground py-10 text-center text-sm">
+              No open tasks marked for this week.
+            </p>
+          )}
+
+        {!isLoading &&
+          !thisWeekOnly &&
           activeTasks.length === 0 &&
           doneTasks.length === 0 &&
           !error &&
@@ -373,6 +417,7 @@ export function TasksClient() {
             categories={categories}
             onOpenTask={setDetailId}
             groupBy={groupBy}
+            newTasksThisWeek={thisWeekOnly}
             selectionMode={selectionMode}
             selectedIds={selectedIds}
             onEnterSelection={enterSelection}
@@ -390,6 +435,7 @@ export function TasksClient() {
             categories={categories}
             onOpenTask={openTaskFullScreen}
             groupBy={carouselGroupBy}
+            newTasksThisWeek={thisWeekOnly}
           />
         )}
         {activeTasks.length > 0 && view === 'table' && (

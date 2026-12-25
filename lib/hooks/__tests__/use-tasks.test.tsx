@@ -74,6 +74,7 @@ function makeTask(overrides: Partial<TaskRow> = {}): TaskRow {
     dueDate: null,
     sortOrder: 0,
     customFields: null,
+    thisWeek: false,
     categoryId: null,
     ownerId: 'u-1',
     assigneeId: null,
@@ -310,6 +311,36 @@ describe('Task Hooks', () => {
       expect(cachedList[0].title).toBe('Old');
       const cachedDetail = client.getQueryData<TaskRow>(taskKeys.detail('t-1'))!;
       expect(cachedDetail.title).toBe('Old');
+    });
+
+    it('optimistically patches a nested sub-task, then rolls back on error', async () => {
+      const client = makeClient();
+      const listKey = taskKeys.list();
+      const parent = makeTask({
+        id: 'p-1',
+        children: [
+          makeTask({ id: 'c-1', parentTaskId: 'p-1' }),
+          makeTask({ id: 'c-2', parentTaskId: 'p-1' }),
+        ],
+      });
+      client.setQueryData(listKey, [parent]);
+      const ticks = () => {
+        const [p] = client.getQueryData<TaskRow[]>(listKey)!;
+        return [p.thisWeek, ...p.children!.map((c) => c.thisWeek)];
+      };
+
+      // Hold the request open so the optimistic state is observable.
+      let respond!: (value: unknown) => void;
+      mockFetch.mockReturnValueOnce(new Promise((resolve) => (respond = resolve)));
+
+      const { result } = renderHook(() => useUpdateTask(), { wrapper: wrapperFor(client) });
+      result.current.mutate({ id: 'c-1', patch: { thisWeek: true } });
+
+      await waitFor(() => expect(ticks()).toEqual([false, true, false]));
+
+      respond(err('update failed'));
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(ticks()).toEqual([false, false, false]);
     });
 
     it('works when there is no cached list or detail (skip branches)', async () => {

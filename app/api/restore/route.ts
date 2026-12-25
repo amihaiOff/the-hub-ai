@@ -1179,6 +1179,7 @@ export async function POST(request: NextRequest) {
           notes: (t.notes as string | null) ?? null,
           status: (t.status as string) ?? '',
           done: (t.done as boolean) ?? false,
+          thisWeek: (t.thisWeek as boolean) ?? false,
           priority: t.priority as TaskPriority,
           type: (t.type as TaskType | null) ?? null,
           dueDate: t.dueDate ? new Date(t.dueDate as string) : null,

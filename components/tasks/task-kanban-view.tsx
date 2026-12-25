@@ -23,7 +23,14 @@ import {
 import { useLongPress } from '@/lib/hooks/use-long-press';
 import { CategoryIcon } from './category-icon';
 import { TASK_PRIORITIES, TASK_TYPES } from '@/lib/validations/tasks';
-import { prettyStatus, PRIORITY_BORDER, TYPE_META, TypeOption, DoneToggle } from './task-list-view';
+import {
+  prettyStatus,
+  PRIORITY_BORDER,
+  TYPE_META,
+  TypeOption,
+  DoneToggle,
+  ThisWeekBadge,
+} from './task-list-view';
 import { useToggleTaskDone } from './task-undo';
 import { QuickAddPopover, type QuickAddOptions } from './quick-add-popover';
 import { prettyPriority, prettyType } from './task-filters-bar';
@@ -36,6 +43,8 @@ interface TaskKanbanViewProps extends SelectionProps {
   categories: TaskCategoryRow[];
   onOpenTask: (id: string) => void;
   groupBy: GroupBy;
+  /** Mark quick-added tasks "This week" — set while that filter is on, so they don't vanish. */
+  newTasksThisWeek?: boolean;
 }
 
 const NO_CATEGORY_ID = '__none__';
@@ -60,6 +69,7 @@ export function TaskKanbanView({
   categories,
   onOpenTask,
   groupBy,
+  newTasksThisWeek,
   selectionMode,
   selectedIds,
   onEnterSelection,
@@ -135,6 +145,7 @@ export function TaskKanbanView({
               categories={categories}
               onOpenTask={onOpenTask}
               groupBy={groupBy}
+              newTasksThisWeek={newTasksThisWeek}
               collapsed={collapsed.has(col.key)}
               onToggleCollapse={() => toggleCollapse(col.key)}
               selectionMode={selectionMode}
@@ -235,6 +246,7 @@ function Column({
   categories,
   onOpenTask,
   groupBy,
+  newTasksThisWeek,
   collapsed,
   onToggleCollapse,
   selectionMode,
@@ -247,6 +259,7 @@ function Column({
   categories: TaskCategoryRow[];
   onOpenTask: (id: string) => void;
   groupBy: GroupBy;
+  newTasksThisWeek?: boolean;
   collapsed: boolean;
   onToggleCollapse: () => void;
 } & SelectionProps) {
@@ -274,6 +287,7 @@ function Column({
         priority: opts.priority,
         type: opts.type ?? undefined,
         dueDate: opts.dueDate ?? undefined,
+        thisWeek: newTasksThisWeek || undefined,
         status: groupBy === 'status' && column.key !== NO_STATUS ? column.key : undefined,
       },
       { onSuccess: () => setAddOpen(false) }
@@ -504,6 +518,7 @@ function DraggableKanbanCard({
               field — the column header carries it. */}
           <div className="flex flex-col gap-1.5 lg:flex-row lg:flex-wrap lg:items-baseline lg:gap-x-2 lg:gap-y-1">
             <span className="text-sm leading-snug font-semibold break-words">{task.title}</span>
+            {task.thisWeek && <ThisWeekBadge />}
             {task.status && groupBy !== 'status' && (
               <span className="text-muted-foreground bg-muted/60 inline-flex max-w-full items-center truncate rounded-md px-2 py-0.5 text-[11px] font-medium">
                 {prettyStatus(task.status)}
@@ -594,6 +609,7 @@ function DraggableKanbanCard({
                         />
                         <span className="truncate">{sub.title || 'Untitled'}</span>
                       </button>
+                      {sub.thisWeek && <ThisWeekBadge />}
                       {/* Right: compact done toggle. Inlined instead of
                           reusing DoneToggle so the icon size fits the row.
                           stopPropagation keeps the parent card from taking

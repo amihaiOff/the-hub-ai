@@ -111,6 +111,7 @@ export async function POST(request: NextRequest) {
         notes: input.notes ?? null,
         status: input.status ?? '',
         done: input.done ?? false,
+        thisWeek: input.thisWeek ?? false,
         priority: input.priority ?? 'MEDIUM',
         type: input.type ?? null,
         dueDate: input.dueDate ? new Date(input.dueDate) : null,

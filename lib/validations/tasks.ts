@@ -25,6 +25,10 @@ export const TASK_TYPES = [
 export const taskStatusSchema = z.string().trim().max(80);
 export const taskPrioritySchema = z.enum(TASK_PRIORITIES);
 export const taskTypeSchema = z.enum(TASK_TYPES);
+/** The description reaches Claude through the MCP tools' input schemas. */
+const thisWeekSchema = z
+  .boolean()
+  .describe('Manual "This week" mark. Change only when asked; unrelated to dueDate and done.');
 export type TaskStatus = z.infer<typeof taskStatusSchema>;
 export type TaskPriority = z.infer<typeof taskPrioritySchema>;
 export type TaskType = z.infer<typeof taskTypeSchema>;
@@ -58,6 +62,7 @@ export const createTaskSchema = z.object({
   notes: z.string().max(20_000).optional().nullable(),
   status: taskStatusSchema.optional(),
   done: z.boolean().optional(),
+  thisWeek: thisWeekSchema.optional(),
   priority: taskPrioritySchema.optional(),
   type: taskTypeSchema.optional().nullable(),
   dueDate: z.string().datetime({ offset: true }).optional().nullable(),
@@ -81,6 +86,7 @@ export const updateTaskSchema = z.object({
   notes: z.string().max(20_000).optional().nullable(),
   status: taskStatusSchema.optional(),
   done: z.boolean().optional(),
+  thisWeek: thisWeekSchema.optional(),
   priority: taskPrioritySchema.optional(),
   type: taskTypeSchema.nullable().optional(),
   dueDate: z.string().datetime({ offset: true }).nullable().optional(),

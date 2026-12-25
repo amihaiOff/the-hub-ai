@@ -47,6 +47,7 @@ export interface TaskRow {
   notes: string | null;
   status: TaskStatus;
   done: boolean;
+  thisWeek: boolean;
   priority: TaskPriority;
   type: TaskType | null;
   dueDate: string | null;
@@ -147,15 +148,16 @@ export function useUpdateTask() {
     onMutate: async ({ id, patch }) => {
       await qc.cancelQueries({ queryKey: taskKeys.all });
       const previous = qc.getQueriesData<TaskRow[]>({ queryKey: taskKeys.lists() });
-      // Patch every cached list
+      const apply = (t: TaskRow): TaskRow =>
+        t.id === id
+          ? ({ ...t, ...patch, updatedAt: t.updatedAt } as TaskRow)
+          : t.children?.some((c) => c.id === id)
+            ? { ...t, children: t.children.map(apply) }
+            : t;
+      // Patch every cached list, including sub-tasks nested under their parent
       for (const [key, tasks] of previous) {
         if (!tasks) continue;
-        qc.setQueryData<TaskRow[]>(
-          key,
-          tasks.map((t) =>
-            t.id === id ? ({ ...t, ...patch, updatedAt: t.updatedAt } as TaskRow) : t
-          )
-        );
+        qc.setQueryData<TaskRow[]>(key, tasks.map(apply));
       }
       // Patch the detail if we have one
       const prevDetail = qc.getQueryData<TaskRow>(taskKeys.detail(id));

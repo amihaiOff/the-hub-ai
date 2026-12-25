@@ -26,6 +26,7 @@ function makeTask(over: Partial<TaskRow> = {}): TaskRow {
     dueDate: null,
     sortOrder: 0,
     customFields: null,
+    thisWeek: false,
     categoryId: null,
     ownerId: 'u1',
     assigneeId: null,

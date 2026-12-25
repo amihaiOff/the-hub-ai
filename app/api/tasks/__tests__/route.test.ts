@@ -293,4 +293,20 @@ describe('POST /api/tasks', () => {
     expect(call.data.householdId).toBe('hh-1');
     expect(call.data.title).toBe('Do it');
   });
+
+  it.each([
+    ['defaults thisWeek to false', {}, false],
+    ['persists thisWeek when ticked', { thisWeek: true }, true],
+  ])('%s', async (_name, extra, expected) => {
+    mockResolveTasksAccess.mockResolvedValueOnce(access);
+    (mockPrisma.task.create as jest.Mock).mockResolvedValueOnce({ id: 't1' });
+    const res = await POST(
+      new NextRequest('http://localhost/api/tasks', {
+        method: 'POST',
+        body: JSON.stringify({ title: 'Do it', ...extra }),
+      })
+    );
+    expect(res.status).toBe(201);
+    expect((mockPrisma.task.create as jest.Mock).mock.calls[0][0].data.thisWeek).toBe(expected);
+  });
 });

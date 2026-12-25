@@ -7,7 +7,7 @@ import { useCreateTask, useTasks, type TaskCategoryRow, type TaskRow } from '@/l
 import { useLongPress } from '@/lib/hooks/use-long-press';
 import { TASK_TYPES, TASK_PRIORITIES } from '@/lib/validations/tasks';
 import { useToggleTaskDone } from './task-undo';
-import { DoneToggle, PRIORITY_BORDER, TYPE_META } from './task-list-view';
+import { DoneToggle, PRIORITY_BORDER, ThisWeekBadge, TYPE_META } from './task-list-view';
 import { prettyPriority, prettyStatus, prettyType } from './task-filters-bar';
 import { SubtaskBadge } from './subtask-badge';
 import { QuickAddPopover, type QuickAddOptions } from './quick-add-popover';
@@ -24,6 +24,8 @@ interface TaskCarouselViewProps {
   /** Opens the task full-screen (long press on a row). */
   onOpenTask: (id: string) => void;
   groupBy: CarouselGroupBy;
+  /** Mark quick-added tasks "This week" — set while that filter is on, so they don't vanish. */
+  newTasksThisWeek?: boolean;
 }
 
 interface CarouselColumn {
@@ -59,6 +61,7 @@ export function TaskCarouselView({
   categories,
   onOpenTask,
   groupBy,
+  newTasksThisWeek,
 }: TaskCarouselViewProps) {
   const trackRef = useRef<HTMLDivElement>(null);
   const chipsRef = useRef<HTMLDivElement>(null);
@@ -222,7 +225,12 @@ export function TaskCarouselView({
                 {col.label}
               </span>
               <span className="text-muted-foreground text-sm tabular-nums">{col.tasks.length}</span>
-              <ColumnAddButton column={col} groupBy={groupBy} categories={categories} />
+              <ColumnAddButton
+                column={col}
+                groupBy={groupBy}
+                categories={categories}
+                newTasksThisWeek={newTasksThisWeek}
+              />
             </div>
             <div className="space-y-0.5">
               {col.tasks.map((task) => (
@@ -266,10 +274,12 @@ function ColumnAddButton({
   column,
   groupBy,
   categories,
+  newTasksThisWeek,
 }: {
   column: CarouselColumn;
   groupBy: CarouselGroupBy;
   categories: TaskCategoryRow[];
+  newTasksThisWeek?: boolean;
 }) {
   const createTask = useCreateTask();
   const [open, setOpen] = useState(false);
@@ -289,6 +299,7 @@ function ColumnAddButton({
         priority: opts.priority,
         type: opts.type ?? undefined,
         dueDate: opts.dueDate ?? undefined,
+        thisWeek: newTasksThisWeek || undefined,
       },
       { onSuccess: () => setOpen(false) }
     );
@@ -410,6 +421,7 @@ function CarouselTaskRow({
         <span dir="auto" className="min-w-0 flex-1 text-base break-words">
           {task.title || 'Untitled'}
         </span>
+        {task.thisWeek && <ThisWeekBadge />}
         {/* Across from the title: the work-mode icon, then the due label. */}
         {showTypeIcon && TypeIcon && task.type && (
           <TypeIcon
@@ -472,6 +484,7 @@ function CarouselTaskRow({
                   >
                     {sub.title || 'Untitled'}
                   </span>
+                  {sub.thisWeek && <ThisWeekBadge />}
                 </div>
               ))}
             </div>

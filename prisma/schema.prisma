@@ -1420,6 +1420,9 @@ model Task {
   status       String       @default("")
   // Whether the task is completed — drives the card checkmark and Archive.
   done         Boolean      @default(false)
+  // Manual "I want to do this now" mark. Never set or cleared automatically —
+  // not by the week rolling over, the due date, or completion.
+  thisWeek     Boolean      @default(false) @map("this_week")
   priority     TaskPriority @default(MEDIUM)
   // Work-mode select (Calls / Deep work / …). Null = no type chosen.
   type         TaskType?

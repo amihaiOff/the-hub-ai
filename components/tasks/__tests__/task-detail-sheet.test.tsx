@@ -40,6 +40,7 @@ const task: TaskRow = {
   dueDate: null,
   sortOrder: 0,
   customFields: null,
+  thisWeek: false,
   categoryId: null,
   ownerId: 'u1',
   assigneeId: null,
@@ -148,5 +149,23 @@ describe('TaskDetailSheet — Type row', () => {
       'Decide',
       'Quick',
     ]);
+  });
+});
+
+describe('TaskDetailSheet — This week checkbox', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it.each([
+    [false, true],
+    [true, false],
+  ])('PATCHes thisWeek from %s to %s', (from, to) => {
+    setup({ thisWeek: from });
+    const box = screen.getByRole('checkbox', { name: 'This week' });
+    expect(box).toHaveAttribute('aria-checked', String(from));
+
+    fireEvent.click(box);
+
+    expect(updateMutate).toHaveBeenCalledTimes(1);
+    expect(updateMutate).toHaveBeenCalledWith({ id: 't1', patch: { thisWeek: to } });
   });
 });

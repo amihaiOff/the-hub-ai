@@ -142,6 +142,18 @@ describe('slimTask', () => {
       done: true,
     });
   });
+
+  it('includes thisWeek only when ticked, on sub-tasks too', () => {
+    const slim = slimTask({
+      id: 't',
+      title: 'T',
+      done: false,
+      thisWeek: false,
+      children: [{ id: 's', title: 'S', done: false, thisWeek: true }],
+    });
+    expect(slim).not.toHaveProperty('thisWeek');
+    expect(slim.subtasks).toEqual([{ id: 's', title: 'S', done: false, thisWeek: true }]);
+  });
 });
 
 describe('isOpenTask', () => {
